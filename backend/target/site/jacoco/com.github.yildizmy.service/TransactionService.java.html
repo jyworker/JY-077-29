@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TransactionService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">e-wallet</a> &gt; <a href="index.source.html" class="el_package">com.github.yildizmy.service</a> &gt; <span class="el_source">TransactionService.java</span></div><h1>TransactionService.java</h1><pre class="source lang-java linenums">package com.github.yildizmy.service;
+
+import com.github.yildizmy.config.MessageSourceConfig;
+import com.github.yildizmy.domain.entity.Transaction;
+import com.github.yildizmy.dto.mapper.TransactionRequestMapper;
+import com.github.yildizmy.dto.mapper.TransactionResponseMapper;
+import com.github.yildizmy.dto.request.TransactionRequest;
+import com.github.yildizmy.dto.response.CommandResponse;
+import com.github.yildizmy.dto.response.TransactionResponse;
+import com.github.yildizmy.exception.NoSuchElementFoundException;
+import com.github.yildizmy.repository.TransactionRepository;
+import com.github.yildizmy.util.EncryptionUtil;
+import com.github.yildizmy.util.SensitiveInfoDetector;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+import static com.github.yildizmy.common.MessageKeys.*;
+
+<span class="fc" id="L26">@Slf4j</span>
+@Service
+<span class="fc" id="L28">@RequiredArgsConstructor</span>
+public class TransactionService {
+
+    private final MessageSourceConfig messageConfig;
+    private final TransactionRepository transactionRepository;
+    private final TransactionRequestMapper transactionRequestMapper;
+    private final TransactionResponseMapper transactionResponseMapper;
+    private final EncryptionUtil encryptionUtil;
+    private final AuditLogService auditLogService;
+
+    @Transactional(readOnly = true)
+    public TransactionResponse findById(long id) {
+<span class="fc" id="L40">        return transactionRepository.findById(id)</span>
+<span class="fc" id="L41">                .map(transactionResponseMapper::toTransactionResponse)</span>
+<span class="fc" id="L42">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_TRANSACTION_NOT_FOUND)));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionResponse findByReferenceNumber(UUID referenceNumber) {
+<span class="fc" id="L47">        return transactionRepository.findByReferenceNumber(referenceNumber)</span>
+<span class="fc" id="L48">                .map(transactionResponseMapper::toTransactionResponse)</span>
+<span class="fc" id="L49">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_TRANSACTION_NOT_FOUND)));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;TransactionResponse&gt; findAllByUserId(Long userId) {
+<span class="fc" id="L54">        final List&lt;Transaction&gt; transactions = transactionRepository.findAllByUserId(userId);</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (transactions.isEmpty())</span>
+<span class="fc" id="L56">            throw new NoSuchElementFoundException(messageConfig.getMessage(ERROR_NO_RECORDS));</span>
+
+<span class="fc" id="L58">        return transactions.stream().map(transactionResponseMapper::toTransactionResponse)</span>
+<span class="fc" id="L59">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public Page&lt;TransactionResponse&gt; findAll(Pageable pageable) {
+<span class="fc" id="L64">        final Page&lt;Transaction&gt; transactions = transactionRepository.findAll(pageable);</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (transactions.isEmpty())</span>
+<span class="fc" id="L66">            throw new NoSuchElementFoundException(messageConfig.getMessage(ERROR_NO_RECORDS));</span>
+
+<span class="fc" id="L68">        return transactions.map(transactionResponseMapper::toTransactionResponse);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public Page&lt;TransactionResponse&gt; searchByDescription(String keyword, Pageable pageable) {
+<span class="nc" id="L73">        final Page&lt;Transaction&gt; transactions = transactionRepository.findByDescriptionContainingIgnoreCase(keyword, pageable);</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        if (transactions.isEmpty())</span>
+<span class="nc" id="L75">            throw new NoSuchElementFoundException(messageConfig.getMessage(ERROR_NO_RECORDS));</span>
+
+<span class="nc" id="L77">        return transactions.map(transactionResponseMapper::toTransactionResponse);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionResponse findByIdWithDecryptedDescription(long id) {
+<span class="nc" id="L82">        final Transaction transaction = transactionRepository.findById(id)</span>
+<span class="nc" id="L83">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_TRANSACTION_NOT_FOUND)));</span>
+
+<span class="nc" id="L85">        TransactionResponse response = transactionResponseMapper.toTransactionResponse(transaction);</span>
+
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        if (Boolean.TRUE.equals(transaction.getHasSensitiveInfo())</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">                &amp;&amp; transaction.getDescriptionEncrypted() != null</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">                &amp;&amp; !transaction.getDescriptionEncrypted().isEmpty()) {</span>
+<span class="nc" id="L90">            String decryptedDescription = encryptionUtil.decrypt(transaction.getDescriptionEncrypted());</span>
+<span class="nc" id="L91">            response.setDescription(decryptedDescription);</span>
+        }
+
+<span class="nc" id="L94">        auditLogService.logAction(&quot;DECRYPT_DESCRIPTION&quot;, id,</span>
+                &quot;Auditor viewed decrypted description for transaction id: &quot; + id);
+
+<span class="nc" id="L97">        return response;</span>
+    }
+
+    public CommandResponse create(TransactionRequest request) {
+<span class="fc" id="L101">        final Transaction transaction = transactionRequestMapper.toTransaction(request);</span>
+
+<span class="fc" id="L103">        String description = request.getDescription();</span>
+<span class="fc" id="L104">        boolean hasSensitiveInfo = SensitiveInfoDetector.containsSensitiveInfo(description);</span>
+
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (hasSensitiveInfo) {</span>
+<span class="nc" id="L107">            String encryptedDescription = encryptionUtil.encrypt(description);</span>
+<span class="nc" id="L108">            String maskedDescription = SensitiveInfoDetector.mask(description);</span>
+
+<span class="nc" id="L110">            transaction.setDescription(maskedDescription);</span>
+<span class="nc" id="L111">            transaction.setDescriptionEncrypted(encryptedDescription);</span>
+<span class="nc" id="L112">            transaction.setHasSensitiveInfo(true);</span>
+<span class="nc" id="L113">        } else {</span>
+<span class="fc" id="L114">            transaction.setDescription(description);</span>
+<span class="fc" id="L115">            transaction.setDescriptionEncrypted(null);</span>
+<span class="fc" id="L116">            transaction.setHasSensitiveInfo(false);</span>
+        }
+
+<span class="fc" id="L119">        transactionRepository.save(transaction);</span>
+
+<span class="fc" id="L121">        log.info(messageConfig.getMessage(INFO_TRANSACTION_CREATED,</span>
+<span class="fc" id="L122">                transaction.getFromWallet().getIban(),</span>
+<span class="fc" id="L123">                transaction.getToWallet().getIban(),</span>
+<span class="fc" id="L124">                transaction.getAmount()));</span>
+
+<span class="fc" id="L126">        auditLogService.logAction(&quot;CREATE_TRANSACTION&quot;, transaction.getId(),</span>
+<span class="fc" id="L127">                &quot;Transaction created with reference: &quot; + transaction.getReferenceNumber()</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">                        + (hasSensitiveInfo ? &quot; (contains sensitive info, masked)&quot; : &quot;&quot;));</span>
+
+<span class="fc" id="L130">        return CommandResponse.builder().id(transaction.getId()).build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

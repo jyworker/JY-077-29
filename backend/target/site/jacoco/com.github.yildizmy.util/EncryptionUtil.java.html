@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EncryptionUtil.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">e-wallet</a> &gt; <a href="index.source.html" class="el_package">com.github.yildizmy.util</a> &gt; <span class="el_source">EncryptionUtil.java</span></div><h1>EncryptionUtil.java</h1><pre class="source lang-java linenums">package com.github.yildizmy.util;
+
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
+
+<span class="fc" id="L16">@Slf4j</span>
+@Component
+<span class="nc" id="L18">public class EncryptionUtil {</span>
+
+    private static final String ALGORITHM = &quot;AES&quot;;
+    private static final String TRANSFORMATION = &quot;AES/GCM/NoPadding&quot;;
+    private static final int GCM_TAG_LENGTH = 128;
+    private static final int GCM_IV_LENGTH = 12;
+
+    @Value(&quot;${app.security.encryptionKey:default-encryption-key-32chars!!}&quot;)
+    private String encryptionKey;
+
+    private SecretKey secretKey;
+<span class="nc" id="L29">    private final SecureRandom secureRandom = new SecureRandom();</span>
+
+    @PostConstruct
+    public void init() {
+<span class="nc" id="L33">        byte[] keyBytes = new byte[32];</span>
+<span class="nc" id="L34">        byte[] rawKey = encryptionKey.getBytes(StandardCharsets.UTF_8);</span>
+<span class="nc" id="L35">        System.arraycopy(rawKey, 0, keyBytes, 0, Math.min(rawKey.length, keyBytes.length));</span>
+<span class="nc" id="L36">        secretKey = new SecretKeySpec(keyBytes, ALGORITHM);</span>
+<span class="nc" id="L37">    }</span>
+
+    public String encrypt(String plainText) {
+<span class="nc bnc" id="L40" title="All 4 branches missed.">        if (plainText == null || plainText.isEmpty()) {</span>
+<span class="nc" id="L41">            return plainText;</span>
+        }
+        try {
+<span class="nc" id="L44">            byte[] iv = new byte[GCM_IV_LENGTH];</span>
+<span class="nc" id="L45">            secureRandom.nextBytes(iv);</span>
+
+<span class="nc" id="L47">            Cipher cipher = Cipher.getInstance(TRANSFORMATION);</span>
+<span class="nc" id="L48">            GCMParameterSpec parameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);</span>
+<span class="nc" id="L49">            cipher.init(Cipher.ENCRYPT_MODE, secretKey, parameterSpec);</span>
+
+<span class="nc" id="L51">            byte[] encryptedBytes = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));</span>
+
+<span class="nc" id="L53">            byte[] combined = new byte[iv.length + encryptedBytes.length];</span>
+<span class="nc" id="L54">            System.arraycopy(iv, 0, combined, 0, iv.length);</span>
+<span class="nc" id="L55">            System.arraycopy(encryptedBytes, 0, combined, iv.length, encryptedBytes.length);</span>
+
+<span class="nc" id="L57">            return Base64.getEncoder().encodeToString(combined);</span>
+<span class="nc" id="L58">        } catch (Exception e) {</span>
+<span class="nc" id="L59">            log.error(&quot;Encryption failed&quot;, e);</span>
+<span class="nc" id="L60">            throw new RuntimeException(&quot;Encryption failed&quot;, e);</span>
+        }
+    }
+
+    public String decrypt(String encryptedText) {
+<span class="nc bnc" id="L65" title="All 4 branches missed.">        if (encryptedText == null || encryptedText.isEmpty()) {</span>
+<span class="nc" id="L66">            return encryptedText;</span>
+        }
+        try {
+<span class="nc" id="L69">            byte[] combined = Base64.getDecoder().decode(encryptedText);</span>
+
+<span class="nc" id="L71">            byte[] iv = new byte[GCM_IV_LENGTH];</span>
+<span class="nc" id="L72">            byte[] encryptedBytes = new byte[combined.length - GCM_IV_LENGTH];</span>
+<span class="nc" id="L73">            System.arraycopy(combined, 0, iv, 0, GCM_IV_LENGTH);</span>
+<span class="nc" id="L74">            System.arraycopy(combined, GCM_IV_LENGTH, encryptedBytes, 0, encryptedBytes.length);</span>
+
+<span class="nc" id="L76">            Cipher cipher = Cipher.getInstance(TRANSFORMATION);</span>
+<span class="nc" id="L77">            GCMParameterSpec parameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);</span>
+<span class="nc" id="L78">            cipher.init(Cipher.DECRYPT_MODE, secretKey, parameterSpec);</span>
+
+<span class="nc" id="L80">            byte[] decryptedBytes = cipher.doFinal(encryptedBytes);</span>
+<span class="nc" id="L81">            return new String(decryptedBytes, StandardCharsets.UTF_8);</span>
+<span class="nc" id="L82">        } catch (Exception e) {</span>
+<span class="nc" id="L83">            log.error(&quot;Decryption failed&quot;, e);</span>
+<span class="nc" id="L84">            throw new RuntimeException(&quot;Decryption failed&quot;, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
